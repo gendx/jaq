@@ -28,17 +28,17 @@ use crate::{Lut, ValT};
 /// the *knowledge* that a filter will operate on certain type of data.
 /// That allows us to run a filter using data types with a lifetime that
 /// depend on the lifetime of the filter execution.
-pub trait DataT: 'static {
+pub trait DataT<'data>: 'data {
     /// Type of values that filters process.
-    type V<'a>: ValT;
+    type V<'a>: ValT<'data>;
     /// Global data accessible to native filters.
-    type Data<'a>: Clone + HasLut<'a, Self>;
+    type Data<'a>: Clone + HasLut<'a, 'data, Self>;
 }
 
 /// Types that provide an `'a`-lived LUT for the data types given in `D`.
-pub trait HasLut<'a, D: DataT + ?Sized> {
+pub trait HasLut<'a, 'data, D: DataT<'data> + ?Sized> {
     /// Return the LUT.
-    fn lut(&self) -> &'a Lut<D>;
+    fn lut(&self) -> &'a Lut<'data, D>;
 }
 
 /// Filters that process `V` and take only LUT as data.
@@ -50,13 +50,13 @@ pub trait HasLut<'a, D: DataT + ?Sized> {
 /// This type is mostly used for testing.
 pub struct JustLut<V>(core::marker::PhantomData<V>);
 
-impl<V: ValT + 'static> DataT for JustLut<V> {
+impl<'data, V: ValT<'data> + 'data> DataT<'data> for JustLut<V> {
     type V<'a> = V;
-    type Data<'a> = &'a Lut<Self>;
+    type Data<'a> = &'a Lut<'data, Self>;
 }
 
-impl<'a, D: DataT> HasLut<'a, D> for &'a Lut<D> {
-    fn lut(&self) -> &'a Lut<D> {
+impl<'a, 'data, D: DataT<'data>> HasLut<'a, 'data, D> for &'a Lut<'data, D> {
+    fn lut(&self) -> &'a Lut<'data, D> {
         self
     }
 }

@@ -115,13 +115,13 @@ impl<T> Bind<T, T> {
 }
 
 /// jq program compiler.
-pub type Compiler<S, D> = compile::Compiler<S, Native<D>>;
+pub type Compiler<'data, S, D> = compile::Compiler<S, Native<'data, D>>;
 /// Function from a value to a stream of value results.
-pub type Filter<D> = compile::Filter<Native<D>>;
+pub type Filter<'data, D> = compile::Filter<Native<'data, D>>;
 /// Lookup table for terms and functions.
-pub type Lut<D> = compile::Lut<Native<D>>;
+pub type Lut<'data, D> = compile::Lut<Native<'data, D>>;
 
-impl<V: ValT + 'static> Filter<data::JustLut<V>> {
+impl<'data, V: ValT<'data>> Filter<'data, data::JustLut<V>> {
     /// Run a filter on given input, panic if it does not yield the given output.
     ///
     /// This is for testing purposes.
@@ -147,10 +147,7 @@ pub fn defs() -> impl Iterator<Item = load::parse::Def<&'static str>> {
 /// which are implemented as native filters, such as `error`, `path`, ...
 ///
 /// Does not return filters from the standard library, such as `map`.
-pub fn funs<D: DataT>() -> impl Iterator<Item = native::Filter<Native<D>>>
-where
-    for<'a> D::V<'a>: ValT,
-{
+pub fn funs<'data, D: DataT<'data>>() -> impl Iterator<Item = native::Filter<Native<'data, D>>> {
     let run = funs::run().into_vec().into_iter().map(native::run);
     let paths = funs::paths().into_vec().into_iter().map(native::paths);
     run.chain(paths)

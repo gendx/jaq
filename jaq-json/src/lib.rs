@@ -130,7 +130,7 @@ fn rc_unwrap_or_clone<T: Clone>(a: Rc<T>) -> T {
     Rc::try_unwrap(a).unwrap_or_else(|a| (*a).clone())
 }
 
-impl jaq_core::ValT for Val {
+impl jaq_core::ValT<'static> for Val {
     fn from_num(n: &str) -> ValR {
         Ok(Self::Num(Num::from_str(n)))
     }
@@ -298,7 +298,7 @@ impl jaq_core::ValT for Val {
     }
 }
 
-impl jaq_std::ValT for Val {
+impl jaq_std::ValT<'static> for Val {
     fn into_seq<S: FromIterator<Self>>(self) -> Result<S, Self> {
         match self {
             Self::Arr(a) => match Rc::try_unwrap(a) {

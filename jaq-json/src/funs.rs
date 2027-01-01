@@ -150,11 +150,11 @@ pub fn bytes_valrs(b: Bytes, f: impl FnOnce(&[u8]) -> ValRs) -> ValRs<'static> {
 }
 
 /// Functions of the standard library.
-pub fn funs<D: for<'a> DataT<V<'a> = Val>>() -> impl Iterator<Item = Fun<D>> {
+pub fn funs<D: for<'a> DataT<'static, V<'a> = Val>>() -> impl Iterator<Item = Fun<'static, D>> {
     base().into_vec().into_iter().map(run)
 }
 
-fn base<D: for<'a> DataT<V<'a> = Val>>() -> Box<[Filter<RunPtr<D>>]> {
+fn base<D: for<'a> DataT<'static, V<'a> = Val>>() -> Box<[Filter<RunPtr<'static, D>>]> {
     Box::new([
         ("fromjson", v(0), |cv| {
             bmme(then(cv.1.try_as_utf8_bytes_owned(), |s| {

@@ -10,12 +10,20 @@ use alloc::boxed::Box;
 use dyn_clone::DynClone;
 
 /// Combination of context and input value.
-pub type Cv<'a, D, T = <D as DataT>::V<'a>> = (Ctx<'a, D>, T);
+pub type Cv<'a, 'data, D, T = <D as DataT<'data>>::V<'a>> = (Ctx<'a, 'data, D>, T);
 /// Combination of context and input value with a path.
-type Cvp<'a, D> = Cv<'a, D, (<D as DataT>::V<'a>, RcList<<D as DataT>::V<'a>>)>;
+type Cvp<'a, 'data, D> = Cv<
+    'a,
+    'data,
+    D,
+    (
+        <D as DataT<'data>>::V<'a>,
+        RcList<<D as DataT<'data>>::V<'a>>,
+    ),
+>;
 type ValPathXs<'a, V> = ValXs<'a, (V, RcList<V>), V>;
 
-type Lut<D> = crate::compile::Lut<Native<D>>;
+type Lut<'data, D> = crate::compile::Lut<Native<'data, D>>;
 
 // we can unfortunately not make a `Box<dyn ... + Clone>`
 // that is why we have to go through the pain of making a new trait here
@@ -49,7 +57,7 @@ impl<V> Default for Vars<V> {
 }
 
 /// Filter execution context.
-pub struct Ctx<'a, D: DataT + ?Sized> {
+pub struct Ctx<'a, 'data, D: DataT<'data> + ?Sized> {
     data: D::Data<'a>,
     vars: Vars<D::V<'a>>,
     /// Number of bound labels at the current path
@@ -58,13 +66,13 @@ pub struct Ctx<'a, D: DataT + ?Sized> {
     labels: usize,
 }
 
-impl<'a, D: DataT> Clone for Ctx<'a, D> {
+impl<'a, 'data, D: DataT<'data>> Clone for Ctx<'a, 'data, D> {
     fn clone(&self) -> Self {
         self.with_vars(Vars(self.vars.0.clone()))
     }
 }
 
-impl<'a, D: DataT> Ctx<'a, D> {
+impl<'a, 'data, D: DataT<'data>> Ctx<'a, 'data, D> {
     /// Construct a fresh context.
     ///
     /// If you do not use any filters that need custom data (such as `inputs`)
@@ -113,7 +121,7 @@ impl<'a, D: DataT> Ctx<'a, D> {
         }
     }
 
-    fn lut(&self) -> &'a Lut<D> {
+    fn lut(&self) -> &'a Lut<'data, D> {
         self.data.lut()
     }
 
@@ -123,7 +131,7 @@ impl<'a, D: DataT> Ctx<'a, D> {
     }
 }
 
-impl<'a, D: DataT> Ctx<'a, D> {
+impl<'a, 'data, D: DataT<'data>> Ctx<'a, 'data, D> {
     /// Remove the latest bound variable from the context.
     ///
     /// This is useful for writing [`Native`] filters.
@@ -171,13 +179,13 @@ impl<'a, D: DataT> Ctx<'a, D> {
 /// Therefore, we return
 /// `U = T`  in case of `f` and `path(f)`, by using `keep = |v| v`, and
 /// `U = ()` in case of `f |= g`, by using `keep = |_| ()`.
-fn bind_vars<'a, D: DataT, T: 'a + Clone, U: 'a + Clone>(
+fn bind_vars<'a, 'data, D: DataT<'data>, T: 'a + Clone, U: 'a + Clone>(
     args: &'a [Arg<Id>],
-    ctx: Ctx<'a, D>,
-    cv: Cv<'a, D, T>,
+    ctx: Ctx<'a, 'data, D>,
+    cv: Cv<'a, 'data, D, T>,
     proj: fn(&T) -> D::V<'a>,
     keep: fn(T) -> U,
-) -> ValXs<'a, Cv<'a, D, U>, D::V<'a>> {
+) -> ValXs<'a, Cv<'a, 'data, D, U>, D::V<'a>> {
     match args.split_first() {
         Some((Arg::Var(arg), [])) => map_with(
             arg.run((cv.0, proj(&cv.1))),
@@ -197,11 +205,11 @@ fn bind_vars<'a, D: DataT, T: 'a + Clone, U: 'a + Clone>(
     }
 }
 
-fn bind_pat<'a, D: DataT>(
+fn bind_pat<'a, 'data, D: DataT<'data>>(
     (idxs, pat): &'a (Id, Pattern<Id>),
-    ctx: Ctx<'a, D>,
-    cv: Cv<'a, D>,
-) -> ValXs<'a, Ctx<'a, D>, D::V<'a>> {
+    ctx: Ctx<'a, 'data, D>,
+    cv: Cv<'a, 'data, D>,
+) -> ValXs<'a, Ctx<'a, 'data, D>, D::V<'a>> {
     let (ctx0, v0) = cv.clone();
     let v1 = map_with(idxs.run(cv), v0, move |i, v0| Ok(v0.index(&i?)?));
     match pat {
@@ -212,11 +220,11 @@ fn bind_pat<'a, D: DataT>(
     }
 }
 
-fn bind_pats<'a, D: DataT>(
+fn bind_pats<'a, 'data, D: DataT<'data>>(
     pats: &'a [(Id, Pattern<Id>)],
-    ctx: Ctx<'a, D>,
-    cv: Cv<'a, D>,
-) -> ValXs<'a, Ctx<'a, D>, D::V<'a>> {
+    ctx: Ctx<'a, 'data, D>,
+    cv: Cv<'a, 'data, D>,
+) -> ValXs<'a, Ctx<'a, 'data, D>, D::V<'a>> {
     match pats.split_first() {
         None => box_once(Ok(ctx)),
         Some((pat, [])) => bind_pat(pat, ctx, cv),
@@ -226,11 +234,11 @@ fn bind_pats<'a, D: DataT>(
     }
 }
 
-fn run_and_bind<'a, D: DataT>(
+fn run_and_bind<'a, 'data, D: DataT<'data>>(
     xs: &'a Id,
-    cv: Cv<'a, D>,
+    cv: Cv<'a, 'data, D>,
     pat: &'a Pattern<Id>,
-) -> ValXs<'a, Ctx<'a, D>, D::V<'a>> {
+) -> ValXs<'a, Ctx<'a, 'data, D>, D::V<'a>> {
     let xs = xs.run((cv.0.clone(), cv.1));
     match pat {
         Pattern::Var => map_with(xs, cv.0, move |y, ctx| Ok(ctx.cons_var(y?))),
@@ -240,12 +248,12 @@ fn run_and_bind<'a, D: DataT>(
     }
 }
 
-fn bind_run<'a, D: DataT, T: Clone + 'a>(
+fn bind_run<'a, 'data, D: DataT<'data>, T: Clone + 'a>(
     pat: &'a Pattern<Id>,
     r: &'a Id,
-    cv: Cv<'a, D, T>,
+    cv: Cv<'a, 'data, D, T>,
     y: D::V<'a>,
-    run: IdRunFn<'a, D, T>,
+    run: IdRunFn<'a, 'data, D, T>,
 ) -> ValXs<'a, T, D::V<'a>> {
     match pat {
         Pattern::Var => run(r, (cv.0.cons_var(y), cv.1)),
@@ -256,9 +264,9 @@ fn bind_run<'a, D: DataT, T: Clone + 'a>(
     }
 }
 
-fn label_run<'a, D: DataT, T: 'a>(
-    cv: Cv<'a, D, T>,
-    run: impl Fn(Cv<'a, D, T>) -> ValXs<'a, T, D::V<'a>>,
+fn label_run<'a, 'data, D: DataT<'data>, T: 'a>(
+    cv: Cv<'a, 'data, D, T>,
+    run: impl Fn(Cv<'a, 'data, D, T>) -> ValXs<'a, T, D::V<'a>>,
 ) -> ValXs<'a, T, D::V<'a>> {
     let ctx = cv.0.cons_label();
     let labels = ctx.labels;
@@ -285,13 +293,13 @@ fn try_catch_run<'a, T: 'a, V: 'a, I: Iterator<Item = ValX<'a, T, V>> + 'a>(
     }))
 }
 
-fn fold_run<'a, D: DataT, T: Clone + 'a>(
-    xs: impl Iterator<Item = ValX<'a, Ctx<'a, D>, D::V<'a>>> + Clone + 'a,
-    cv: Cv<'a, D, T>,
+fn fold_run<'a, 'data, D: DataT<'data>, T: Clone + 'a>(
+    xs: impl Iterator<Item = ValX<'a, Ctx<'a, 'data, D>, D::V<'a>>> + Clone + 'a,
+    cv: Cv<'a, 'data, D, T>,
     init: &'a Id,
     update: &'a Id,
     fold_type: &'a Fold<Id>,
-    run: IdRunFn<'a, D, T>,
+    run: IdRunFn<'a, 'data, D, T>,
 ) -> ValXs<'a, T, D::V<'a>> {
     let init = run(init, cv);
     let update = move |ctx, v| run(update, (ctx, v));
@@ -311,9 +319,13 @@ fn fold_run<'a, D: DataT, T: Clone + 'a>(
 ///
 /// This has a special optimisation for the case where only a single `v` is returned.
 /// In that case, we can consume `cv` instead of cloning it.
-fn pipe<'a, D: DataT, T: 'a, F>(l: &'a Id, cv: Cv<'a, D>, r: F) -> ValXs<'a, T, D::V<'a>>
+fn pipe<'a, 'data, D: DataT<'data>, T: 'a, F>(
+    l: &'a Id,
+    cv: Cv<'a, 'data, D>,
+    r: F,
+) -> ValXs<'a, T, D::V<'a>>
 where
-    F: Fn(Cv<'a, D>, D::V<'a>) -> ValXs<'a, T, D::V<'a>> + 'a,
+    F: Fn(Cv<'a, 'data, D>, D::V<'a>) -> ValXs<'a, T, D::V<'a>> + 'a,
 {
     flat_map_then_with(l.run(cv.clone()), cv, move |y, cv| r(cv, y))
 }
@@ -321,17 +333,21 @@ where
 type Pairs<'a, T> = box_iter::BoxIter<'a, (T, T)>;
 
 /// Run `self` and `r` and return the cartesian product of their outputs.
-fn cartesian<'a, D: DataT>(l: &'a Id, r: &'a Id, cv: Cv<'a, D>) -> Pairs<'a, ValX<'a, D::V<'a>>> {
+fn cartesian<'a, 'data, D: DataT<'data>>(
+    l: &'a Id,
+    r: &'a Id,
+    cv: Cv<'a, 'data, D>,
+) -> Pairs<'a, ValX<'a, D::V<'a>>> {
     flat_map_with(l.run(cv.clone()), cv, move |l, cv| {
         map_with(r.run(cv), l, |r, l| (l, r))
     })
 }
 
-fn fold_update<'a, D: DataT>(
+fn fold_update<'a, 'data, D: DataT<'data>>(
     fold_type: &'a Fold<Id>,
     path: &'a Id,
     v: D::V<'a>,
-    mut xs: impl Iterator<Item = ValX<'a, Ctx<'a, D>, D::V<'a>>> + Clone + 'a,
+    mut xs: impl Iterator<Item = ValX<'a, Ctx<'a, 'data, D>, D::V<'a>>> + Clone + 'a,
     f: BoxUpdate<'a, D::V<'a>>,
 ) -> ValXs<'a, D::V<'a>> {
     let ctx = match xs.next() {
@@ -360,12 +376,12 @@ fn fold_update<'a, D: DataT>(
     path.update((ctx, v), update)
 }
 
-fn def_run<'a, D: DataT, T: 'a>(
+fn def_run<'a, 'data, D: DataT<'data>, T: 'a>(
     id: &'a Id,
     call_typ: &CallType,
-    cvs: ValXs<'a, Cv<'a, D, T>, D::V<'a>>,
-    run: IdRunFn<'a, D, T>,
-    with_vars: impl Fn(Vars<D::V<'a>>) -> Ctx<'a, D> + 'a,
+    cvs: ValXs<'a, Cv<'a, 'data, D, T>, D::V<'a>>,
+    run: IdRunFn<'a, 'data, D, T>,
+    with_vars: impl Fn(Vars<D::V<'a>>) -> Ctx<'a, 'data, D> + 'a,
     into: fn(T) -> exn::CallInput<D::V<'a>>,
     from: fn(exn::CallInput<D::V<'a>>) -> T,
 ) -> ValXs<'a, T, D::V<'a>> {
@@ -430,34 +446,38 @@ fn recurse_run<'a, T: Clone + 'a, V: 'a, I: Iterator<Item = ValR<T, V>> + 'a>(
 /// Performing updates from root to leafs can easily lead to
 /// nontermination or other weird effects, such as
 /// trying to update values that have been deleted.
-fn recurse_update<'a, V: ValT + 'a>(v: V, f: &dyn Update<'a, V>) -> ValXs<'a, V> {
+fn recurse_update<'a, 'data, V: ValT<'data> + 'a>(v: V, f: &dyn Update<'a, V>) -> ValXs<'a, V> {
     use crate::path::Opt::Optional;
     box_iter::then(v.map_values(Optional, |v| recurse_update(v, f)), f)
 }
 
 /// A filter which is implemented using function pointers.
-pub struct Native<D: DataT + ?Sized> {
-    run: RunPtr<D>,
-    paths: PathsPtr<D>,
-    update: UpdatePtr<D>,
+pub struct Native<'data, D: DataT<'data> + ?Sized> {
+    run: RunPtr<'data, D>,
+    paths: PathsPtr<'data, D>,
+    update: UpdatePtr<'data, D>,
 }
 
-type IdRunFn<'a, D, T> = fn(&Id, Cv<'a, D, T>) -> ValXs<'a, T, <D as DataT>::V<'a>>;
+type IdRunFn<'a, 'data, D, T> =
+    fn(&Id, Cv<'a, 'data, D, T>) -> ValXs<'a, T, <D as DataT<'data>>::V<'a>>;
 
 /// Run function pointer (see [`Id::run`]).
-pub type RunPtr<D> = for<'a> fn(Cv<'a, D>) -> ValXs<'a, <D as DataT>::V<'a>>;
+pub type RunPtr<'data, D> = for<'a> fn(Cv<'a, 'data, D>) -> ValXs<'a, <D as DataT<'data>>::V<'a>>;
 /// Paths function pointer (see [`Id::paths`]).
-pub type PathsPtr<D> = for<'a> fn(Cvp<'a, D>) -> ValPathXs<'a, <D as DataT>::V<'a>>;
+pub type PathsPtr<'data, D> =
+    for<'a> fn(Cvp<'a, 'data, D>) -> ValPathXs<'a, <D as DataT<'data>>::V<'a>>;
 /// Update function pointer (see [`Id::update`]).
-pub type UpdatePtr<D> =
-    for<'a> fn(Cv<'a, D>, BoxUpdate<'a, <D as DataT>::V<'a>>) -> ValXs<'a, <D as DataT>::V<'a>>;
+pub type UpdatePtr<'data, D> = for<'a> fn(
+    Cv<'a, 'data, D>,
+    BoxUpdate<'a, <D as DataT<'data>>::V<'a>>,
+) -> ValXs<'a, <D as DataT<'data>>::V<'a>>;
 
-impl<D: DataT> Native<D> {
+impl<'data, D: DataT<'data>> Native<'data, D> {
     /// Create a native filter from a run function.
     ///
     /// A filter created this way initially supports neither paths nor updates.
     /// For that, use [`Self::with_paths`] and [`Self::with_update`].
-    pub const fn new(run: RunPtr<D>) -> Self {
+    pub const fn new(run: RunPtr<'data, D>) -> Self {
         Self {
             run,
             paths: |cv| box_once(Err(Exn::from(Error::path_expr(cv.1 .0)))),
@@ -466,21 +486,21 @@ impl<D: DataT> Native<D> {
     }
 
     /// Specify a paths function (used for `path(...)`).
-    pub const fn with_paths(self, paths: PathsPtr<D>) -> Self {
+    pub const fn with_paths(self, paths: PathsPtr<'data, D>) -> Self {
         Self { paths, ..self }
     }
 
     /// Specify an update function (used for `filter |= ...`).
     ///
     /// If an update function is given, then a paths function should be implemented too.
-    pub const fn with_update(self, update: UpdatePtr<D>) -> Self {
+    pub const fn with_update(self, update: UpdatePtr<'data, D>) -> Self {
         Self { update, ..self }
     }
 }
 
 impl Id {
     /// `f.run((c, v))` returns the output of `v | f` in the context `c`.
-    pub fn run<'a, D: DataT>(&self, cv: Cv<'a, D>) -> ValXs<'a, D::V<'a>> {
+    pub fn run<'a, 'data, D: DataT<'data>>(&self, cv: Cv<'a, 'data, D>) -> ValXs<'a, D::V<'a>> {
         use core::iter::once;
         match &cv.0.lut().terms[self.0] {
             Ast::Id => box_once(Ok(cv.1)),
@@ -594,9 +614,12 @@ impl Id {
     ///
     /// In particular, `v | path(f)` in context `c` yields the same paths as
     /// `f.paths((c, (v, Default::default())))`.
-    pub fn paths<'a, D: DataT>(&self, cv: Cvp<'a, D>) -> ValPathXs<'a, D::V<'a>> {
+    pub fn paths<'a, 'data, D: DataT<'data>>(
+        &self,
+        cv: Cvp<'a, 'data, D>,
+    ) -> ValPathXs<'a, D::V<'a>> {
         let err = |v| box_once(Err(Exn::from(Error::path_expr(v))));
-        let proj_cv = |cv: &Cvp<'a, D>| (cv.0.clone(), cv.1 .0.clone());
+        let proj_cv = |cv: &Cvp<'a, 'data, D>| (cv.0.clone(), cv.1 .0.clone());
         let proj_val = |(val, _path): &(D::V<'a>, _)| val.clone();
         match &cv.0.lut().terms[self.0] {
             Ast::ToString => err(cv.1 .0),
@@ -676,9 +699,9 @@ impl Id {
     }
 
     /// `p.update((c, v), f)` returns the output of `v | p |= f` in the context `c`.
-    pub fn update<'a, D: DataT>(
+    pub fn update<'a, 'data, D: DataT<'data>>(
         &self,
-        cv: Cv<'a, D>,
+        cv: Cv<'a, 'data, D>,
         f: BoxUpdate<'a, D::V<'a>>,
     ) -> ValXs<'a, D::V<'a>> {
         let err = |v| box_once(Err(Exn::from(Error::path_expr(v))));

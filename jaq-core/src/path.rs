@@ -74,7 +74,7 @@ impl<'a, U: Clone + 'a> Path<U> {
     }
 }
 
-impl<'a, V: ValT + 'a> Path<V> {
+impl<'a, 'data, V: ValT<'data> + 'a> Path<V> {
     pub(crate) fn run(self, v: V) -> ValRs<'a, V> {
         run(self.0.into_iter(), v, |part, v| part.run(v))
     }
@@ -110,7 +110,12 @@ fn run<'a, V: 'a, T: 'a>(
     }
 }
 
-fn update<'a, V: ValT + 'a, P, F>(mut iter: P, last: (Part<V>, Opt), v: V, f: &F) -> ValX<'a, V>
+fn update<'a, 'data, V: ValT<'data> + 'a, P, F>(
+    mut iter: P,
+    last: (Part<V>, Opt),
+    v: V,
+    f: &F,
+) -> ValX<'a, V>
 where
     P: Iterator<Item = (Part<V>, Opt)> + Clone,
     F: Fn(V) -> ValXs<'a, V>,
@@ -123,7 +128,7 @@ where
     }
 }
 
-impl<'a, V: ValT + 'a> Part<V> {
+impl<'a, 'data, V: ValT<'data> + 'a> Part<V> {
     fn run(&self, v: V) -> ValRs<'a, V> {
         match self {
             Self::Index(idx) => box_once(v.index(idx)),

@@ -9,7 +9,7 @@ use jaq_json::{bytes_valrs, Error, Val, ValR, ValX};
 use jaq_std::ValT as _;
 
 /// Deserialisation filters.
-pub fn funs<D: for<'a> DataT<V<'a> = Val>>() -> Box<[Filter<RunPtr<D>>]> {
+pub fn funs<D: for<'a> DataT<'static, V<'a> = Val>>() -> Box<[Filter<RunPtr<'static, D>>]> {
     Box::new([
         ("fromcbor", v(0), |cv| {
             bmme(then(cv.1.try_as_bytes_owned(), |s| {

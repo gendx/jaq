@@ -3,7 +3,7 @@ use alloc::string::{String, ToString};
 use jiff::{civil::DateTime, fmt::strtime, tz, Timestamp};
 
 /// Convert a UNIX epoch timestamp with optional fractions.
-fn epoch_to_timestamp<V: ValT>(v: &V) -> Result<Timestamp, Error<V>> {
+fn epoch_to_timestamp<'data, V: ValT<'data>>(v: &V) -> Result<Timestamp, Error<V>> {
     let val = match v.as_isize() {
         Some(i) => i as i64 * 1000000,
         None => (v.try_as_f64()? * 1000000.0) as i64,
@@ -12,7 +12,7 @@ fn epoch_to_timestamp<V: ValT>(v: &V) -> Result<Timestamp, Error<V>> {
 }
 
 /// Convert a date-time pair to a UNIX epoch timestamp.
-fn timestamp_to_epoch<V: ValT>(ts: Timestamp, frac: bool) -> ValR<V> {
+fn timestamp_to_epoch<'data, V: ValT<'data>>(ts: Timestamp, frac: bool) -> ValR<V> {
     if frac {
         Ok((ts.as_microsecond() as f64 / 1e6).into())
     } else {
@@ -23,7 +23,7 @@ fn timestamp_to_epoch<V: ValT>(ts: Timestamp, frac: bool) -> ValR<V> {
     }
 }
 
-fn array_to_datetime<V: ValT>(v: &[V]) -> Option<Result<DateTime, jiff::Error>> {
+fn array_to_datetime<'data, V: ValT<'data>>(v: &[V]) -> Option<Result<DateTime, jiff::Error>> {
     let [year, month, day, hour, min, sec]: &[V; 6] = v.get(..6)?.try_into().ok()?;
     let sec = sec.as_f64()?;
     let i8 = |v: &V| -> Option<i8> { v.as_isize()?.try_into().ok() };
@@ -40,7 +40,7 @@ fn array_to_datetime<V: ValT>(v: &[V]) -> Option<Result<DateTime, jiff::Error>> 
 }
 
 /// Convert a `DateTime` to a "broken down time" array
-fn datetime_to_array<V: ValT>(dt: DateTime) -> [V; 8] {
+fn datetime_to_array<'data, V: ValT<'data>>(dt: DateTime) -> [V; 8] {
     [
         V::from(dt.year() as isize),
         V::from(dt.month() as isize - 1),
@@ -63,12 +63,12 @@ fn datetime_to_array<V: ValT>(dt: DateTime) -> [V; 8] {
 /// Actually, this parses RFC 3339; see
 /// <https://ijmacd.github.io/rfc3339-iso8601/> for differences.
 /// jq also only parses a very restricted subset of ISO 8601.
-pub fn from_iso8601<V: ValT>(s: &str) -> ValR<V> {
+pub fn from_iso8601<'data, V: ValT<'data>>(s: &str) -> ValR<V> {
     timestamp_to_epoch(s.parse().map_err(Error::str)?, s.contains('.'))
 }
 
 /// Format a number as an ISO 8601 timestamp string.
-pub fn to_iso8601<V: ValT>(v: &V) -> Result<String, Error<V>> {
+pub fn to_iso8601<'data, V: ValT<'data>>(v: &V) -> Result<String, Error<V>> {
     let ts = if let Some(i) = v.as_isize() {
         Timestamp::from_second(i as i64)
     } else {
@@ -83,7 +83,7 @@ pub fn to_iso8601<V: ValT>(v: &V) -> Result<String, Error<V>> {
 /// then it is assumed to be in the given timezone.
 /// When the input is an integer, i.e. a Unix epoch,
 /// then it is *converted* to the given timezone.
-pub fn strftime<V: ValT>(v: &V, fmt: &str, tz: tz::TimeZone) -> ValR<V> {
+pub fn strftime<'data, V: ValT<'data>>(v: &V, fmt: &str, tz: tz::TimeZone) -> ValR<V> {
     let fail = || Error::str(format_args!("cannot convert {v} to time"));
     let zoned = match v.clone().into_vec() {
         Ok(v) => array_to_datetime(&v)
@@ -98,13 +98,13 @@ pub fn strftime<V: ValT>(v: &V, fmt: &str, tz: tz::TimeZone) -> ValR<V> {
 }
 
 /// Convert an epoch timestamp to a "broken down time" array.
-pub fn gmtime<V: ValT>(v: &V, tz: tz::TimeZone) -> ValR<V> {
+pub fn gmtime<'data, V: ValT<'data>>(v: &V, tz: tz::TimeZone) -> ValR<V> {
     let dt = epoch_to_timestamp(v)?.to_zoned(tz).into();
     datetime_to_array(dt).into_iter().map(Ok).collect()
 }
 
 /// Parse a string into a "broken down time" array.
-pub fn strptime<V: ValT>(s: &str, fmt: &str) -> ValR<V> {
+pub fn strptime<'data, V: ValT<'data>>(s: &str, fmt: &str) -> ValR<V> {
     let mut bdt = strtime::BrokenDownTime::parse(fmt, s).map_err(Error::str)?;
     if (bdt.offset(), bdt.iana_time_zone()) == (None, None) {
         bdt.set_offset(Some(tz::Offset::UTC));
@@ -114,7 +114,7 @@ pub fn strptime<V: ValT>(s: &str, fmt: &str) -> ValR<V> {
 }
 
 /// Parse an array into a UNIX epoch timestamp.
-pub fn mktime<V: ValT>(v: &V) -> ValR<V> {
+pub fn mktime<'data, V: ValT<'data>>(v: &V) -> ValR<V> {
     let fail = || Error::str(format_args!("cannot convert {v} to time"));
     let ts = array_to_datetime(&v.clone().into_vec()?)
         .ok_or_else(fail)?

@@ -19,7 +19,7 @@ macro_rules! ser {
 }
 
 /// Serialisation filters.
-pub fn funs<D: for<'a> DataT<V<'a> = Val>>() -> Box<[Filter<RunPtr<D>>]> {
+pub fn funs<D: for<'a> DataT<'static, V<'a> = Val>>() -> Box<[Filter<RunPtr<'static, D>>]> {
     Box::new([
         ("tocbor", v(0), |cv| {
             let mut buf = Vec::new();

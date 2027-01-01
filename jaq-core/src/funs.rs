@@ -3,10 +3,7 @@ use crate::native::{bome, v, Filter, RunPathsPtr};
 use crate::{Bind, DataT, Error, Exn, RunPtr, ValT, ValX};
 use alloc::{boxed::Box, vec::Vec};
 
-pub fn run<D: DataT>() -> Box<[Filter<RunPtr<D>>]>
-where
-    for<'a> D::V<'a>: ValT,
-{
+pub fn run<'data, D: DataT<'data>>() -> Box<[Filter<RunPtr<'data, D>>]> {
     let f = || [Bind::Fun(())].into();
     Box::new([
         ("error_empty", v(0), (|cv| bome(Err(Error::new(cv.1))))),
@@ -52,7 +49,7 @@ where
 ///    else            while(. != $to; . + $by)
 ///    end;
 /// ~~~
-fn range<V: ValT>(mut from: ValX<V>, to: V, by: V) -> impl Iterator<Item = ValX<V>> {
+fn range<'data, V: ValT<'data>>(mut from: ValX<V>, to: V, by: V) -> impl Iterator<Item = ValX<V>> {
     use core::cmp::Ordering::{Equal, Greater, Less};
     let cmp = by.partial_cmp(&0.into()).unwrap_or(Equal);
     core::iter::from_fn(move || match from.clone() {
@@ -150,10 +147,7 @@ macro_rules! skip {
     };
 }
 
-pub fn paths<D: DataT>() -> Box<[Filter<RunPathsPtr<D>>]>
-where
-    for<'a> D::V<'a>: ValT,
-{
+pub fn paths<'data, D: DataT<'data>>() -> Box<[Filter<RunPathsPtr<'data, D>>]> {
     let f = || [Bind::Fun(())].into();
     let vf = || [Bind::Var(()), Bind::Fun(())].into();
     Box::new([

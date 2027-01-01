@@ -52,7 +52,7 @@ pub type Range<V> = core::ops::Range<Option<V>>;
 /// Values that can be processed by jaq.
 ///
 /// Implement this trait if you want jaq to process your own type of values.
-pub trait ValT:
+pub trait ValT<'data>:
     Clone
     + Display
     + From<bool>
@@ -84,12 +84,12 @@ pub trait ValT:
     /// This is used to collect the paths of `.[]`.
     /// It should yield any `key` for which `value | .[key]` is defined,
     /// as well as its output.
-    fn key_values(self) -> BoxIter<'static, ValR<(Self, Self), Self>>;
+    fn key_values(self) -> BoxIter<'data, ValR<(Self, Self), Self>>;
 
     /// Yield the children of a value.
     ///
     /// This is used by `.[]`.
-    fn values(self) -> alloc::boxed::Box<dyn Iterator<Item = ValR<Self>>>;
+    fn values(self) -> BoxIter<'data, ValR<Self>>;
 
     /// Yield the child of a value at the given index.
     ///

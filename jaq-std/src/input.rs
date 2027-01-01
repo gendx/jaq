@@ -36,7 +36,7 @@ impl<'a, V> HasInputs<'a, V> for Inputs<'a, V> {
 }
 
 /// The `inputs` and `input` filters.
-pub fn funs<D: DataT>() -> Box<[Filter<RunPtr<D>>]>
+pub fn funs<'data, D: DataT<'data>>() -> Box<[Filter<RunPtr<'data, D>>]>
 where
     for<'a> D::Data<'a>: HasInputs<'a, D::V<'a>>,
 {
@@ -46,7 +46,9 @@ where
     ])
 }
 
-fn inputs<'a, D: DataT>(cv: Cv<'a, D>) -> impl Iterator<Item = ValX<'a, D::V<'a>>> + 'a
+fn inputs<'a, 'data, D: DataT<'data>>(
+    cv: Cv<'a, 'data, D>,
+) -> impl Iterator<Item = ValX<'a, D::V<'a>>> + 'a
 where
     D::Data<'a>: HasInputs<'a, D::V<'a>>,
 {

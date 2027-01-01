@@ -6,7 +6,7 @@ use rustyline::error::ReadlineError;
 use rustyline::DefaultEditor;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-pub fn funs() -> impl Iterator<Item = Fun<DataKind>> {
+pub fn funs() -> impl Iterator<Item = Fun<'static, DataKind>> {
     jaq_all::data::funs().chain([native::run::<DataKind>(repl())])
 }
 
@@ -15,7 +15,7 @@ static REPL_DEPTH: AtomicUsize = AtomicUsize::new(0);
 /// immediately abort REPL if REPL_DEPTH + 1 == REPL_KILL_DEPTH
 static REPL_KILL_DEPTH: AtomicUsize = AtomicUsize::new(0);
 
-pub fn repl() -> Filter<RunPtr<DataKind>> {
+pub fn repl() -> Filter<RunPtr<'static, DataKind>> {
     ("repl", v(0), |cv| {
         let depth = REPL_DEPTH.fetch_add(1, Ordering::Relaxed);
         let data = cv.0.data();

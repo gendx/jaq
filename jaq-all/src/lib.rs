@@ -70,12 +70,12 @@ use load::{compile_errors, load_errors, FileReports};
 /// Compile a filter without access to external files.
 ///
 /// A simplified version of this function is [`data::compile`].
-pub fn compile_with<D: DataT>(
+pub fn compile_with<'data, D: DataT<'data>>(
     code: &str,
     defs: impl Iterator<Item = Def>,
-    funs: impl Iterator<Item = Fun<D>>,
+    funs: impl Iterator<Item = Fun<'data, D>>,
     vars: &[String],
-) -> Result<Filter<D>, Vec<FileReports>> {
+) -> Result<Filter<'data, D>, Vec<FileReports>> {
     let vars: Vec<_> = vars.iter().map(|v| format!("${v}")).collect();
     let arena = Arena::default();
     let loader = Loader::new(defs);

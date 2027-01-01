@@ -5,15 +5,15 @@ use jaq_json::{Val, ValX};
 use jaq_std::input::{self, Inputs, RcIter};
 
 /// Filter for given kind of data.
-pub type Filter = jaq_core::Filter<DataKind>;
+pub type Filter = jaq_core::Filter<'static, DataKind>;
 
 /// Execution context for given kind of data.
-pub type Ctx<'a> = jaq_core::Ctx<'a, DataKind>;
+pub type Ctx<'a> = jaq_core::Ctx<'a, 'static, DataKind>;
 
 /// Kind of data.
 pub struct DataKind;
 
-impl DataT for DataKind {
+impl DataT<'static> for DataKind {
     type V<'a> = Val;
     type Data<'a> = &'a Data<'a>;
 }
@@ -23,15 +23,15 @@ pub struct Data<'a> {
     /// run options
     pub runner: &'a Runner,
     /// look-up table
-    pub lut: &'a Lut<DataKind>,
+    pub lut: &'a Lut<'static, DataKind>,
     /// input values
     pub inputs: Inputs<'a, Val>,
     /// filename of input, or `"<stdin>"`
     pub input_filename: &'a Val,
 }
 
-impl<'a> data::HasLut<'a, DataKind> for &'a Data<'a> {
-    fn lut(&self) -> &'a Lut<DataKind> {
+impl<'a> data::HasLut<'a, 'static, DataKind> for &'a Data<'a> {
+    fn lut(&self) -> &'a Lut<'static, DataKind> {
         self.lut
     }
 }
@@ -62,7 +62,7 @@ impl Runner {
 
 /// Functions from [`jaq_std`] and [`jaq_json`].
 #[cfg(feature = "std-all")]
-pub fn base_funs() -> impl Iterator<Item = crate::Fun<DataKind>> {
+pub fn base_funs() -> impl Iterator<Item = crate::Fun<'static, DataKind>> {
     let run = jaq_core::native::run::<DataKind>;
     let core = jaq_core::funs::<DataKind>();
     let std = jaq_std::funs::<DataKind>();
@@ -76,7 +76,7 @@ pub fn base_funs() -> impl Iterator<Item = crate::Fun<DataKind>> {
 
 /// Base functions ([`base_funs`]) plus functions from [`jaq_fmts`].
 #[cfg(all(feature = "formats", feature = "std-all"))]
-pub fn funs() -> impl Iterator<Item = crate::Fun<DataKind>> {
+pub fn funs() -> impl Iterator<Item = crate::Fun<'static, DataKind>> {
     base_funs().chain(jaq_fmts::funs())
 }
 

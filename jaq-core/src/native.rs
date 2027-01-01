@@ -8,17 +8,19 @@ use alloc::boxed::Box;
 pub type Filter<F> = (&'static str, Box<[Bind]>, F);
 
 /// Native filter over a [`crate::DataT`].
-pub type Fun<D> = Filter<Native<D>>;
+pub type Fun<'data, D> = Filter<Native<'data, D>>;
 
 /// Convert a filter with a run pointer to a native filter.
-pub fn run<D: DataT>((name, arity, run): Filter<RunPtr<D>>) -> Fun<D> {
+pub fn run<'data, D: DataT<'data>>((name, arity, run): Filter<RunPtr<'data, D>>) -> Fun<'data, D> {
     (name, arity, Native::new(run))
 }
 
-pub(crate) type RunPathsPtr<D> = (RunPtr<D>, PathsPtr<D>);
+pub(crate) type RunPathsPtr<'data, D> = (RunPtr<'data, D>, PathsPtr<'data, D>);
 
 /// Convert a filter with a run and a paths pointer to a native filter.
-pub(crate) fn paths<D: DataT>((name, arity, (run, paths)): Filter<RunPathsPtr<D>>) -> Fun<D> {
+pub(crate) fn paths<'data, D: DataT<'data>>(
+    (name, arity, (run, paths)): Filter<RunPathsPtr<'data, D>>,
+) -> Fun<'data, D> {
     (name, arity, Native::new(run).with_paths(paths))
 }
 
@@ -34,8 +36,8 @@ pub fn bome<'a, V: 'a>(r: ValR<V>) -> ValXs<'a, V> {
 
 /// Create a filter that takes a single variable argument and whose output is given by
 /// the function `f` that takes the input value and the value of the variable.
-pub fn unary<'a, D: DataT>(
-    mut cv: Cv<'a, D>,
+pub fn unary<'a, 'data, D: DataT<'data>>(
+    mut cv: Cv<'a, 'data, D>,
     f: impl Fn(D::V<'a>, D::V<'a>) -> ValR<D::V<'a>> + 'a,
 ) -> ValXs<'a, D::V<'a>> {
     bome(f(cv.1, cv.0.pop_var()))

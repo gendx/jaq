@@ -62,9 +62,9 @@ pub fn defs() -> impl Iterator<Item = load::parse::Def<&'static str>> {
     feature = "regex",
     feature = "time",
 ))]
-pub fn funs<D: DataT>() -> impl Iterator<Item = Fun<D>>
+pub fn funs<'data, D: DataT<'data>>() -> impl Iterator<Item = Fun<'data, D>>
 where
-    for<'a> D::V<'a>: ValT,
+    for<'a> D::V<'a>: ValT<'data>,
 {
     base_funs().chain(extra_funs())
 }
@@ -75,9 +75,9 @@ where
 /// but not `now`, `debug`, `fromdateiso8601`, ...
 ///
 /// Does not return filters from the standard library, such as `map`.
-pub fn base_funs<D: DataT>() -> impl Iterator<Item = Fun<D>>
+pub fn base_funs<'data, D: DataT<'data>>() -> impl Iterator<Item = Fun<'data, D>>
 where
-    for<'a> D::V<'a>: ValT,
+    for<'a> D::V<'a>: ValT<'data>,
 {
     base_run().into_vec().into_iter().map(run)
 }
@@ -91,9 +91,9 @@ where
     feature = "regex",
     feature = "time",
 ))]
-pub fn extra_funs<D: DataT>() -> impl Iterator<Item = Fun<D>>
+pub fn extra_funs<'data, D: DataT<'data>>() -> impl Iterator<Item = Fun<'data, D>>
 where
-    for<'a> D::V<'a>: ValT,
+    for<'a> D::V<'a>: ValT<'data>,
 {
     [std(), format(), math(), regex(), time(), log()]
         .into_iter()
@@ -101,7 +101,7 @@ where
 }
 
 /// Values that the standard library can operate on.
-pub trait ValT: jaq_core::ValT + Ord + From<f64> + From<usize> {
+pub trait ValT<'data>: jaq_core::ValT<'data> + Ord + From<f64> + From<usize> {
     /// Convert an array into a sequence.
     ///
     /// This returns the original value as `Err` if it is not an array.
@@ -153,7 +153,7 @@ pub trait ValT: jaq_core::ValT + Ord + From<f64> + From<usize> {
 }
 
 /// Convenience trait for implementing the core functions.
-trait ValTx: ValT + Sized {
+trait ValTx<'data>: ValT<'data> + Sized {
     fn into_vec(self) -> Result<Vec<Self>, Error<Self>> {
         self.into_seq().map_err(|v| Error::typ(v, "array"))
     }
@@ -242,10 +242,13 @@ trait ValTx: ValT + Sized {
         Error::typ(self.clone(), "string")
     }
 }
-impl<T: ValT> ValTx for T {}
+impl<'data, T: ValT<'data>> ValTx<'data> for T {}
 
 /// Sort array by the given function.
-fn sort_by<'a, V: ValT>(xs: &mut [V], f: impl Fn(V) -> ValXs<'a, V>) -> Result<(), Exn<'a, V>> {
+fn sort_by<'a, 'data, V: ValT<'data>>(
+    xs: &mut [V],
+    f: impl Fn(V) -> ValXs<'a, V>,
+) -> Result<(), Exn<'a, V>> {
     // Some(e) iff an error has previously occurred
     let mut err = None;
     xs.sort_by_cached_key(|x| {
@@ -264,7 +267,7 @@ fn sort_by<'a, V: ValT>(xs: &mut [V], f: impl Fn(V) -> ValXs<'a, V>) -> Result<(
 }
 
 /// Group an array by the given function.
-fn group_by<'a, V: ValT>(xs: Vec<V>, f: impl Fn(V) -> ValXs<'a, V>) -> ValX<'a, V> {
+fn group_by<'a, 'data, V: ValT<'data>>(xs: Vec<V>, f: impl Fn(V) -> ValXs<'a, V>) -> ValX<'a, V> {
     let mut yx: Vec<(Vec<V>, V)> = xs
         .into_iter()
         .map(|x| Ok((f(x.clone()).collect::<Result<_, _>>()?, x)))
@@ -314,7 +317,7 @@ where
 }
 
 /// Convert a string into an array of its Unicode codepoints (with negative integers representing UTF-8 errors).
-fn explode<V: ValT>(s: &[u8]) -> impl Iterator<Item = ValR<V>> + '_ {
+fn explode<'data, V: ValT<'data>>(s: &[u8]) -> impl Iterator<Item = ValR<V>> + '_ {
     let invalid = [].iter();
     Explode { s, invalid }.map(|r| match r {
         Err(b) => Ok((-(b as isize)).into()),
@@ -350,7 +353,7 @@ impl Iterator for Explode<'_> {
 }
 
 /// Convert an array of Unicode codepoints (with negative integers representing UTF-8 errors) into a string.
-fn implode<V: ValT>(xs: &[V]) -> Result<Vec<u8>, Error<V>> {
+fn implode<'data, V: ValT<'data>>(xs: &[V]) -> Result<Vec<u8>, Error<V>> {
     let mut v = Vec::with_capacity(xs.len());
     for x in xs {
         // on 32-bit systems, some high u32 values cannot be represented as isize
@@ -483,9 +486,9 @@ mod no_std_float {
 }
 
 #[allow(clippy::unit_arg)]
-fn base_run<D: DataT>() -> Box<[Filter<RunPtr<D>>]>
+fn base_run<'data, D: DataT<'data>>() -> Box<[Filter<RunPtr<'data, D>>]>
 where
-    for<'a> D::V<'a>: ValT,
+    for<'a> D::V<'a>: ValT<'data>,
 {
     let f = || [Bind::Fun(())].into();
     Box::new([
@@ -587,9 +590,9 @@ fn now<V: From<String>>() -> Result<f64, Error<V>> {
 }
 
 #[cfg(feature = "std")]
-fn std<D: DataT>() -> Box<[Filter<RunPtr<D>>]>
+fn std<'data, D: DataT<'data>>() -> Box<[Filter<RunPtr<'data, D>>]>
 where
-    for<'a> D::V<'a>: ValT,
+    for<'a> D::V<'a>: ValT<'data>,
 {
     use std::env::vars;
     Box::new([
@@ -609,9 +612,9 @@ fn replace(s: &[u8], patterns: &[&str], replacements: &[&str]) -> Vec<u8> {
 }
 
 #[cfg(feature = "format")]
-fn format<D: DataT>() -> Box<[Filter<RunPtr<D>>]>
+fn format<'data, D: DataT<'data>>() -> Box<[Filter<RunPtr<'data, D>>]>
 where
-    for<'a> D::V<'a>: ValT,
+    for<'a> D::V<'a>: ValT<'data>,
 {
     const HTML_PATS: [&str; 5] = ["<", ">", "&", "\'", "\""];
     const HTML_REPS: [&str; 5] = ["&lt;", "&gt;", "&amp;", "&apos;", "&quot;"];
@@ -645,11 +648,11 @@ where
 }
 
 #[cfg(feature = "math")]
-fn math<D: DataT>() -> Box<[Filter<RunPtr<D>>]>
+fn math<'data, D: DataT<'data>>() -> Box<[Filter<RunPtr<'data, D>>]>
 where
-    for<'a> D::V<'a>: ValT,
+    for<'a> D::V<'a>: ValT<'data>,
 {
-    let rename = |name, (_name, arity, f): Filter<RunPtr<D>>| (name, arity, f);
+    let rename = |name, (_name, arity, f): Filter<RunPtr<'data, D>>| (name, arity, f);
     Box::new([
         math::f_f!(acos),
         math::f_f!(acosh),
@@ -713,9 +716,9 @@ where
 }
 
 #[cfg(feature = "regex")]
-fn re<'a, D: DataT>(s: bool, m: bool, mut cv: Cv<'a, D>) -> ValR<D::V<'a>>
+fn re<'a, 'data, D: DataT<'data>>(s: bool, m: bool, mut cv: Cv<'a, 'data, D>) -> ValR<D::V<'a>>
 where
-    D::V<'a>: ValT,
+    D::V<'a>: ValT<'data>,
 {
     let flags = cv.0.pop_var();
     let re = cv.0.pop_var();
@@ -739,9 +742,9 @@ where
 }
 
 #[cfg(feature = "regex")]
-fn regex<D: DataT>() -> Box<[Filter<RunPtr<D>>]>
+fn regex<'data, D: DataT<'data>>() -> Box<[Filter<RunPtr<'data, D>>]>
 where
-    for<'a> D::V<'a>: ValT,
+    for<'a> D::V<'a>: ValT<'data>,
 {
     let vv = || [Bind::Var(()), Bind::Var(())].into();
     Box::new([
@@ -752,9 +755,9 @@ where
 }
 
 #[cfg(feature = "time")]
-fn time<D: DataT>() -> Box<[Filter<RunPtr<D>>]>
+fn time<'data, D: DataT<'data>>() -> Box<[Filter<RunPtr<'data, D>>]>
 where
-    for<'a> D::V<'a>: ValT,
+    for<'a> D::V<'a>: ValT<'data>,
 {
     use jiff::tz::TimeZone;
     Box::new([
@@ -790,11 +793,11 @@ where
 }
 
 #[cfg(feature = "log")]
-fn log<D: DataT>() -> Box<[Filter<RunPtr<D>>]>
+fn log<'data, D: DataT<'data>>() -> Box<[Filter<RunPtr<'data, D>>]>
 where
-    for<'a> D::V<'a>: ValT,
+    for<'a> D::V<'a>: ValT<'data>,
 {
-    fn eprint_raw<V: ValT>(v: &V) {
+    fn eprint_raw<'data, V: ValT<'data>>(v: &V) {
         if let Some(s) = v.as_utf8_bytes() {
             log::error!("{}", BStr::new(s))
         } else {
