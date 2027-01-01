@@ -32,7 +32,9 @@ pub trait DataT<'data>: 'data {
     /// Type of values that filters process.
     type V<'a>: ValT<'data>;
     /// Global data accessible to native filters.
-    type Data<'a>: Clone + HasLut<'a, 'data, Self>;
+    type Data<'a>: Clone + HasLut<'a, 'data, Self>
+    where
+        'data: 'a;
 }
 
 /// Types that provide an `'a`-lived LUT for the data types given in `D`.
@@ -52,7 +54,10 @@ pub struct JustLut<V>(core::marker::PhantomData<V>);
 
 impl<'data, V: ValT<'data> + 'data> DataT<'data> for JustLut<V> {
     type V<'a> = V;
-    type Data<'a> = &'a Lut<'data, Self>;
+    type Data<'a>
+        = &'a Lut<'data, Self>
+    where
+        'data: 'a;
 }
 
 impl<'a, 'data, D: DataT<'data>> HasLut<'a, 'data, D> for &'a Lut<'data, D> {

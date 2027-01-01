@@ -36,7 +36,7 @@ pub fn bome<'a, V: 'a>(r: ValR<V>) -> ValXs<'a, V> {
 
 /// Create a filter that takes a single variable argument and whose output is given by
 /// the function `f` that takes the input value and the value of the variable.
-pub fn unary<'a, 'data, D: DataT<'data>>(
+pub fn unary<'a, 'data: 'a, D: DataT<'data>>(
     mut cv: Cv<'a, 'data, D>,
     f: impl Fn(D::V<'a>, D::V<'a>) -> ValR<D::V<'a>> + 'a,
 ) -> ValXs<'a, D::V<'a>> {

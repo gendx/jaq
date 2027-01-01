@@ -57,7 +57,7 @@ impl<V> Default for Vars<V> {
 }
 
 /// Filter execution context.
-pub struct Ctx<'a, 'data, D: DataT<'data> + ?Sized> {
+pub struct Ctx<'a, 'data: 'a, D: DataT<'data> + ?Sized> {
     data: D::Data<'a>,
     vars: Vars<D::V<'a>>,
     /// Number of bound labels at the current path
@@ -66,13 +66,13 @@ pub struct Ctx<'a, 'data, D: DataT<'data> + ?Sized> {
     labels: usize,
 }
 
-impl<'a, 'data, D: DataT<'data>> Clone for Ctx<'a, 'data, D> {
+impl<'a, 'data: 'a, D: DataT<'data>> Clone for Ctx<'a, 'data, D> {
     fn clone(&self) -> Self {
         self.with_vars(Vars(self.vars.0.clone()))
     }
 }
 
-impl<'a, 'data, D: DataT<'data>> Ctx<'a, 'data, D> {
+impl<'a, 'data: 'a, D: DataT<'data>> Ctx<'a, 'data, D> {
     /// Construct a fresh context.
     ///
     /// If you do not use any filters that need custom data (such as `inputs`)
@@ -131,7 +131,7 @@ impl<'a, 'data, D: DataT<'data>> Ctx<'a, 'data, D> {
     }
 }
 
-impl<'a, 'data, D: DataT<'data>> Ctx<'a, 'data, D> {
+impl<'a, 'data: 'a, D: DataT<'data>> Ctx<'a, 'data, D> {
     /// Remove the latest bound variable from the context.
     ///
     /// This is useful for writing [`Native`] filters.
@@ -179,7 +179,7 @@ impl<'a, 'data, D: DataT<'data>> Ctx<'a, 'data, D> {
 /// Therefore, we return
 /// `U = T`  in case of `f` and `path(f)`, by using `keep = |v| v`, and
 /// `U = ()` in case of `f |= g`, by using `keep = |_| ()`.
-fn bind_vars<'a, 'data, D: DataT<'data>, T: 'a + Clone, U: 'a + Clone>(
+fn bind_vars<'a, 'data: 'a, D: DataT<'data>, T: 'a + Clone, U: 'a + Clone>(
     args: &'a [Arg<Id>],
     ctx: Ctx<'a, 'data, D>,
     cv: Cv<'a, 'data, D, T>,
@@ -205,7 +205,7 @@ fn bind_vars<'a, 'data, D: DataT<'data>, T: 'a + Clone, U: 'a + Clone>(
     }
 }
 
-fn bind_pat<'a, 'data, D: DataT<'data>>(
+fn bind_pat<'a, 'data: 'a, D: DataT<'data>>(
     (idxs, pat): &'a (Id, Pattern<Id>),
     ctx: Ctx<'a, 'data, D>,
     cv: Cv<'a, 'data, D>,
@@ -220,7 +220,7 @@ fn bind_pat<'a, 'data, D: DataT<'data>>(
     }
 }
 
-fn bind_pats<'a, 'data, D: DataT<'data>>(
+fn bind_pats<'a, 'data: 'a, D: DataT<'data>>(
     pats: &'a [(Id, Pattern<Id>)],
     ctx: Ctx<'a, 'data, D>,
     cv: Cv<'a, 'data, D>,
@@ -234,7 +234,7 @@ fn bind_pats<'a, 'data, D: DataT<'data>>(
     }
 }
 
-fn run_and_bind<'a, 'data, D: DataT<'data>>(
+fn run_and_bind<'a, 'data: 'a, D: DataT<'data>>(
     xs: &'a Id,
     cv: Cv<'a, 'data, D>,
     pat: &'a Pattern<Id>,
@@ -248,7 +248,7 @@ fn run_and_bind<'a, 'data, D: DataT<'data>>(
     }
 }
 
-fn bind_run<'a, 'data, D: DataT<'data>, T: Clone + 'a>(
+fn bind_run<'a, 'data: 'a, D: DataT<'data>, T: Clone + 'a>(
     pat: &'a Pattern<Id>,
     r: &'a Id,
     cv: Cv<'a, 'data, D, T>,
@@ -264,7 +264,7 @@ fn bind_run<'a, 'data, D: DataT<'data>, T: Clone + 'a>(
     }
 }
 
-fn label_run<'a, 'data, D: DataT<'data>, T: 'a>(
+fn label_run<'a, 'data: 'a, D: DataT<'data>, T: 'a>(
     cv: Cv<'a, 'data, D, T>,
     run: impl Fn(Cv<'a, 'data, D, T>) -> ValXs<'a, T, D::V<'a>>,
 ) -> ValXs<'a, T, D::V<'a>> {
@@ -293,7 +293,7 @@ fn try_catch_run<'a, T: 'a, V: 'a, I: Iterator<Item = ValX<'a, T, V>> + 'a>(
     }))
 }
 
-fn fold_run<'a, 'data, D: DataT<'data>, T: Clone + 'a>(
+fn fold_run<'a, 'data: 'a, D: DataT<'data>, T: Clone + 'a>(
     xs: impl Iterator<Item = ValX<'a, Ctx<'a, 'data, D>, D::V<'a>>> + Clone + 'a,
     cv: Cv<'a, 'data, D, T>,
     init: &'a Id,
@@ -319,7 +319,7 @@ fn fold_run<'a, 'data, D: DataT<'data>, T: Clone + 'a>(
 ///
 /// This has a special optimisation for the case where only a single `v` is returned.
 /// In that case, we can consume `cv` instead of cloning it.
-fn pipe<'a, 'data, D: DataT<'data>, T: 'a, F>(
+fn pipe<'a, 'data: 'a, D: DataT<'data>, T: 'a, F>(
     l: &'a Id,
     cv: Cv<'a, 'data, D>,
     r: F,
@@ -333,7 +333,7 @@ where
 type Pairs<'a, T> = box_iter::BoxIter<'a, (T, T)>;
 
 /// Run `self` and `r` and return the cartesian product of their outputs.
-fn cartesian<'a, 'data, D: DataT<'data>>(
+fn cartesian<'a, 'data: 'a, D: DataT<'data>>(
     l: &'a Id,
     r: &'a Id,
     cv: Cv<'a, 'data, D>,
@@ -343,7 +343,7 @@ fn cartesian<'a, 'data, D: DataT<'data>>(
     })
 }
 
-fn fold_update<'a, 'data, D: DataT<'data>>(
+fn fold_update<'a, 'data: 'a, D: DataT<'data>>(
     fold_type: &'a Fold<Id>,
     path: &'a Id,
     v: D::V<'a>,
@@ -376,7 +376,7 @@ fn fold_update<'a, 'data, D: DataT<'data>>(
     path.update((ctx, v), update)
 }
 
-fn def_run<'a, 'data, D: DataT<'data>, T: 'a>(
+fn def_run<'a, 'data: 'a, D: DataT<'data>, T: 'a>(
     id: &'a Id,
     call_typ: &CallType,
     cvs: ValXs<'a, Cv<'a, 'data, D, T>, D::V<'a>>,
@@ -500,7 +500,7 @@ impl<'data, D: DataT<'data>> Native<'data, D> {
 
 impl Id {
     /// `f.run((c, v))` returns the output of `v | f` in the context `c`.
-    pub fn run<'a, 'data, D: DataT<'data>>(&self, cv: Cv<'a, 'data, D>) -> ValXs<'a, D::V<'a>> {
+    pub fn run<'a, 'data: 'a, D: DataT<'data>>(&self, cv: Cv<'a, 'data, D>) -> ValXs<'a, D::V<'a>> {
         use core::iter::once;
         match &cv.0.lut().terms[self.0] {
             Ast::Id => box_once(Ok(cv.1)),
@@ -614,7 +614,7 @@ impl Id {
     ///
     /// In particular, `v | path(f)` in context `c` yields the same paths as
     /// `f.paths((c, (v, Default::default())))`.
-    pub fn paths<'a, 'data, D: DataT<'data>>(
+    pub fn paths<'a, 'data: 'a, D: DataT<'data>>(
         &self,
         cv: Cvp<'a, 'data, D>,
     ) -> ValPathXs<'a, D::V<'a>> {
@@ -699,7 +699,7 @@ impl Id {
     }
 
     /// `p.update((c, v), f)` returns the output of `v | p |= f` in the context `c`.
-    pub fn update<'a, 'data, D: DataT<'data>>(
+    pub fn update<'a, 'data: 'a, D: DataT<'data>>(
         &self,
         cv: Cv<'a, 'data, D>,
         f: BoxUpdate<'a, D::V<'a>>,
